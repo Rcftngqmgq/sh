@@ -4251,6 +4251,8 @@ def inventory(root):
             # inputs, not generated configuration. Do not duplicate them in every backup.
             if Path(current) == root / 'config/waf':
                 directories[:] = [item for item in directories if item != 'packages']
+                # Scheduled WAF maintenance rewrites these status files independently.
+                files = [item for item in files if item not in {'logrotate.status', 'ban-health.json'}]
             for item in directories:
                 trusted(Path(current) / item, directory=True)
             paths.extend(Path(current) / item for item in files)
@@ -7309,6 +7311,13 @@ kpanel_app_apply_access_mode() {
 
 kpanel_app_restore_access_mode() {
 	local access_mode="$1"
+
+	# Native updaters such as Dokploy verify and preserve their existing entry.
+	# Reapplying port rules would recreate that container and invalidate its identity.
+	if [ "${docker_app_update_mode:-}" = "preserve_entry" ]; then
+		kpanel_app_write_access_mode "$access_mode"
+		return $?
+	fi
 
 	if [ "$access_mode" = "domain_only" ]; then
 		kpanel_app_apply_access_mode domain_only false
